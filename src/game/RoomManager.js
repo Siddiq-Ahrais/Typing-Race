@@ -35,8 +35,14 @@ class RoomManager {
 
   // ── Room lifecycle ─────────────────────────────────────
 
-  createRoom() {
-    const sentence = store.getRandomSentence();
+  async createRoom() {
+    // Try API-backed sentence first, fall back to local pool
+    let sentence;
+    try {
+      sentence = await store.getRandomSentenceAsync();
+    } catch (_) {
+      sentence = store.getRandomSentence();
+    }
     const roomId = `room_${uuidv4().slice(0, 8)}`;
 
     const race = new RaceStateMachine(roomId, sentence);

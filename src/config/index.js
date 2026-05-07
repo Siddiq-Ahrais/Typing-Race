@@ -23,6 +23,16 @@ const config = {
     raceCountdown: parseInt(process.env.RACE_COUNTDOWN, 10) || 3,
     /** Maximum race duration in seconds before auto-ending */
     maxRaceDuration: parseInt(process.env.MAX_RACE_DURATION, 10) || 120,
+    /** Seconds to wait before spawning a bot opponent */
+    botSpawnDelay: parseInt(process.env.BOT_SPAWN_DELAY, 10) || 8,
+    /** Bot typing speed range (WPM) */
+    botMinWpm: parseInt(process.env.BOT_MIN_WPM, 10) || 30,
+    botMaxWpm: parseInt(process.env.BOT_MAX_WPM, 10) || 65,
+  },
+
+  /** External API for fetching live sentences */
+  adviceApi: {
+    url: process.env.ADVICE_API_URL || 'https://api.adviceslip.com/advice',
   },
 
   cors: {

@@ -1,11 +1,12 @@
 /**
  * Matchmaking Queue
  *
- * A simple FIFO queue that pairs waiting players into rooms.
- * When enough players accumulate, they are assigned to an existing
- * available room or a new room is created.
+ * A FIFO queue that pairs waiting players into rooms.
+ * If no real opponent is found within `botSpawnDelay` seconds,
+ * a bot player is spawned so the player never waits forever.
  */
 const config = require('../config');
+const BotPlayer = require('./BotPlayer');
 
 class MatchmakingQueue {
   /**
@@ -15,9 +16,12 @@ class MatchmakingQueue {
     this.roomManager = roomManager;
 
     /**
-     * Queue entries: [{ socket, userId, username, enqueuedAt }]
+     * Queue entries: [{ socket, userId, username, enqueuedAt, botTimer }]
      */
     this.queue = [];
+
+    /** Active bots: roomId -> BotPlayer */
+    this.activeBots = new Map();
 
     /** Interval handle for periodic matching attempts */
     this._matchInterval = null;
@@ -33,6 +37,14 @@ class MatchmakingQueue {
 
   stop() {
     clearInterval(this._matchInterval);
+    // Clean up all bot timers
+    for (const entry of this.queue) {
+      if (entry.botTimer) clearTimeout(entry.botTimer);
+    }
+    // Destroy all active bots
+    for (const bot of this.activeBots.values()) {
+      bot.destroy();
+    }
   }
 
   /**
@@ -44,7 +56,14 @@ class MatchmakingQueue {
       return { ok: false, error: 'Already in queue' };
     }
 
-    this.queue.push({ socket, userId, username, enqueuedAt: Date.now() });
+    const entry = { socket, userId, username, enqueuedAt: Date.now(), botTimer: null };
+
+    // Set a timer: if no match found within botSpawnDelay, spawn a bot
+    entry.botTimer = setTimeout(() => {
+      this._spawnBotForPlayer(entry);
+    }, config.game.botSpawnDelay * 1000);
+
+    this.queue.push(entry);
 
     socket.emit('matchmaking:queued', {
       position: this.queue.length,
@@ -63,25 +82,40 @@ class MatchmakingQueue {
    * Remove a player from the queue.
    */
   dequeue(socketId) {
+    const entry = this.queue.find((e) => e.socket.id === socketId);
+    if (entry && entry.botTimer) {
+      clearTimeout(entry.botTimer);
+    }
     this.queue = this.queue.filter((e) => e.socket.id !== socketId);
   }
 
   /**
-   * Attempt to form a match.
+   * Attempt to form a match between real players.
    */
-  _tryMatch() {
-    // Remove disconnected sockets
-    this.queue = this.queue.filter((e) => e.socket.connected);
+  async _tryMatch() {
+    // Remove disconnected sockets and clear their bot timers
+    this.queue = this.queue.filter((e) => {
+      if (!e.socket.connected) {
+        if (e.botTimer) clearTimeout(e.botTimer);
+        return false;
+      }
+      return true;
+    });
 
     if (this.queue.length < config.game.minPlayers) return;
 
     // Grab up to maxPlayers from the front of the queue
     const batch = this.queue.splice(0, config.game.maxPlayers);
 
+    // Clear bot timers for matched players (they got a real match)
+    for (const entry of batch) {
+      if (entry.botTimer) clearTimeout(entry.botTimer);
+    }
+
     // Find or create a room
     let room = this.roomManager.findAvailableRoom();
     if (!room) {
-      room = this.roomManager.createRoom();
+      room = await this.roomManager.createRoom();
     }
 
     // Join all players
@@ -97,6 +131,58 @@ class MatchmakingQueue {
         roomId: room.id,
         raceSnapshot: result.raceSnapshot,
       });
+    }
+  }
+
+  /**
+   * Spawn a bot opponent for a player who's been waiting too long.
+   */
+  async _spawnBotForPlayer(entry) {
+    // Check if player is still in queue
+    const idx = this.queue.indexOf(entry);
+    if (idx === -1 || !entry.socket.connected) return;
+
+    // Remove from queue
+    this.queue.splice(idx, 1);
+
+    // Create a room with a sentence from the API
+    const room = await this.roomManager.createRoom();
+
+    // Join the real player first
+    const result = this.roomManager.joinRoom(
+      room.id,
+      entry.socket,
+      entry.userId,
+      entry.username
+    );
+
+    entry.socket.emit('matchmaking:matched', {
+      roomId: room.id,
+      raceSnapshot: result.raceSnapshot,
+    });
+
+    // Create and join the bot
+    const bot = new BotPlayer(this.roomManager, room.id);
+    bot.join();
+    this.activeBots.set(room.id, bot);
+
+    // Listen for race events to control the bot
+    room.race.on('raceStarted', () => {
+      bot.startTyping();
+    });
+
+    room.race.on('raceFinished', () => {
+      bot.destroy();
+      this.activeBots.delete(room.id);
+    });
+
+    // Trigger the lobby countdown since we now have 2 players
+    if (
+      room.race.players.size >= config.game.minPlayers &&
+      room.race.state === 'WAITING' &&
+      !room.lobbyTimer
+    ) {
+      this.roomManager._startLobbyCountdown(room);
     }
   }
 

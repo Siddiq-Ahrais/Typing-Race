@@ -3,117 +3,156 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Typing Race — Real-Time Multiplayer</title>
-  <meta name="description" content="Compete in real-time typing races against other players. Type fast, type accurate, win the race!" />
+  <title>TYPR — Keyboard Racing</title>
+  <meta name="description" content="Race your keyboard against real opponents. Every keystroke counts." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
-  <!-- ═══════════════════════════════════════════ -->
-  <!-- HEADER                                      -->
-  <!-- ═══════════════════════════════════════════ -->
+
+  <!-- ▓▓▓ SCANLINE OVERLAY ▓▓▓ -->
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <!-- ▓▓▓ NOISE TEXTURE ▓▓▓ -->
+  <div class="noise" aria-hidden="true"></div>
+
+  <!-- ▓▓▓ TOP BAR ▓▓▓ -->
   <header id="app-header">
     <div class="header-left">
-      <span class="logo">🏎️</span>
-      <h1 class="header-title">Typing Race</h1>
+      <div class="logo-mark">
+        <span class="logo-letter">T</span>
+        <span class="logo-letter">Y</span>
+        <span class="logo-letter">P</span>
+        <span class="logo-letter">R</span>
+      </div>
+      <div class="logo-divider"></div>
+      <span class="logo-sub">keyboard racing</span>
     </div>
     <div class="header-right">
       <span id="header-user" class="header-user hidden"></span>
-      <button id="btn-leaderboard" class="btn btn-ghost" onclick="App.showScreen('leaderboard')">🏆 Leaderboard</button>
-      <button id="btn-logout" class="btn btn-ghost hidden" onclick="App.logout()">Logout</button>
+      <button id="btn-leaderboard" class="nav-link" onclick="App.showScreen('leaderboard')">
+        <span class="nav-link-icon">★</span> RANKS
+      </button>
+      <button id="btn-logout" class="nav-link danger hidden" onclick="App.logout()">QUIT</button>
     </div>
   </header>
 
-  <!-- ═══════════════════════════════════════════ -->
-  <!-- SCREEN: AUTH                                -->
-  <!-- ═══════════════════════════════════════════ -->
+  <!-- ▓▓▓ SCREEN: AUTH ▓▓▓ -->
   <section id="screen-auth" class="screen active">
-    <div class="auth-container">
-      <div class="auth-hero">
-        <span class="auth-icon">🏁</span>
-        <h2>Ready to Race?</h2>
-        <p>Compete in real-time typing races against other players</p>
+    <div class="auth-layout">
+      <!-- Left: Hero art area -->
+      <div class="auth-left">
+        <div class="auth-left-content">
+          <div class="glitch-title" data-text="TYPE.">TYPE.</div>
+          <div class="glitch-title accent" data-text="RACE.">RACE.</div>
+          <div class="glitch-title" data-text="WIN.">WIN.</div>
+          <p class="auth-tagline">Pit your fingers against real opponents.<br/>Every keystroke matters.</p>
+          <div class="auth-decoration">
+            <div class="deco-line"></div>
+            <div class="deco-line short"></div>
+            <div class="deco-line shorter"></div>
+          </div>
+        </div>
       </div>
 
-      <div class="auth-tabs">
-        <button id="tab-login" class="auth-tab active" onclick="App.switchAuthTab('login')">Login</button>
-        <button id="tab-register" class="auth-tab" onclick="App.switchAuthTab('register')">Register</button>
+      <!-- Right: Form -->
+      <div class="auth-right">
+        <div class="auth-container">
+          <div class="auth-tabs">
+            <button id="tab-login" class="auth-tab active" onclick="App.switchAuthTab('login')">SIGN IN</button>
+            <button id="tab-register" class="auth-tab" onclick="App.switchAuthTab('register')">NEW RACER</button>
+          </div>
+
+          <form id="form-login" class="auth-form" onsubmit="App.handleLogin(event)">
+            <div class="field">
+              <label for="login-username">HANDLE</label>
+              <input type="text" id="login-username" placeholder="your_name" required minlength="3" maxlength="20" autocomplete="username" />
+            </div>
+            <div class="field">
+              <label for="login-password">PASSKEY</label>
+              <input type="password" id="login-password" placeholder="••••••••" required minlength="6" autocomplete="current-password" />
+            </div>
+            <button type="submit" class="btn-race">ENTER THE TRACK →</button>
+          </form>
+
+          <form id="form-register" class="auth-form hidden" onsubmit="App.handleRegister(event)">
+            <div class="field">
+              <label for="reg-username">CHOOSE HANDLE</label>
+              <input type="text" id="reg-username" placeholder="speed_demon" required minlength="3" maxlength="20" autocomplete="username" />
+            </div>
+            <div class="field">
+              <label for="reg-password">SET PASSKEY</label>
+              <input type="password" id="reg-password" placeholder="••••••••" required minlength="6" autocomplete="new-password" />
+            </div>
+            <button type="submit" class="btn-race">CREATE RACER →</button>
+          </form>
+
+          <div class="auth-sep">
+            <span class="auth-sep-line"></span>
+            <span class="auth-sep-text">OR</span>
+            <span class="auth-sep-line"></span>
+          </div>
+
+          <button class="btn-guest" onclick="App.playAsGuest()">QUICK RACE AS GUEST</button>
+
+          <p id="auth-error" class="error-text hidden"></p>
+        </div>
       </div>
-
-      <form id="form-login" class="auth-form" onsubmit="App.handleLogin(event)">
-        <div class="input-group">
-          <label for="login-username">Username</label>
-          <input type="text" id="login-username" placeholder="Enter username" required minlength="3" maxlength="20" autocomplete="username" />
-        </div>
-        <div class="input-group">
-          <label for="login-password">Password</label>
-          <input type="password" id="login-password" placeholder="Enter password" required minlength="6" autocomplete="current-password" />
-        </div>
-        <button type="submit" class="btn btn-primary btn-full">Login & Race</button>
-      </form>
-
-      <form id="form-register" class="auth-form hidden" onsubmit="App.handleRegister(event)">
-        <div class="input-group">
-          <label for="reg-username">Username</label>
-          <input type="text" id="reg-username" placeholder="Choose a username" required minlength="3" maxlength="20" autocomplete="username" />
-        </div>
-        <div class="input-group">
-          <label for="reg-password">Password</label>
-          <input type="password" id="reg-password" placeholder="Create a password" required minlength="6" autocomplete="new-password" />
-        </div>
-        <button type="submit" class="btn btn-primary btn-full">Register & Race</button>
-      </form>
-
-      <div class="auth-divider"><span>or</span></div>
-      <button class="btn btn-outline btn-full" onclick="App.playAsGuest()">Play as Guest</button>
-
-      <p id="auth-error" class="error-text hidden"></p>
     </div>
   </section>
 
-  <!-- ═══════════════════════════════════════════ -->
-  <!-- SCREEN: LOBBY                               -->
-  <!-- ═══════════════════════════════════════════ -->
+  <!-- ▓▓▓ SCREEN: LOBBY ▓▓▓ -->
   <section id="screen-lobby" class="screen">
-    <div class="lobby-container">
-      <div class="lobby-welcome">
-        <h2>Welcome, <span id="lobby-username">Player</span>!</h2>
-        <div class="player-stats" id="player-stats"></div>
-      </div>
-
-      <div class="lobby-actions">
-        <button id="btn-find-match" class="btn btn-primary btn-large" onclick="App.findMatch()">
-          <span class="btn-icon">🔍</span>
-          Find Match
-        </button>
-        <button id="btn-cancel-match" class="btn btn-danger btn-large hidden" onclick="App.cancelMatch()">
-          <span class="btn-icon">✕</span>
-          Cancel Matchmaking
-        </button>
-      </div>
-
-      <div id="matchmaking-status" class="matchmaking-status hidden">
-        <div class="spinner"></div>
-        <p id="matchmaking-text">Searching for opponents...</p>
-      </div>
-
-      <div class="room-list-section">
-        <div class="section-header">
-          <h3>Open Rooms</h3>
-          <button class="btn btn-ghost btn-sm" onclick="App.refreshRooms()">↻ Refresh</button>
+    <div class="lobby-grid">
+      <!-- Panel: Player identity -->
+      <div class="panel player-panel">
+        <div class="panel-stripe"></div>
+        <div class="panel-body">
+          <div class="player-id">
+            <span class="player-chevron">▸</span>
+            <span id="lobby-username" class="player-name">Player</span>
+          </div>
+          <div class="player-stats" id="player-stats"></div>
         </div>
-        <div id="room-list" class="room-list">
-          <p class="empty-state">No open rooms. Start a match!</p>
+      </div>
+
+      <!-- Panel: Matchmaking -->
+      <div class="panel action-panel">
+        <div class="panel-stripe accent"></div>
+        <div class="panel-body">
+          <button id="btn-find-match" class="btn-race big" onclick="App.findMatch()">
+            FIND OPPONENT ⚡
+          </button>
+          <button id="btn-cancel-match" class="btn-cancel hidden" onclick="App.cancelMatch()">
+            ✕ CANCEL SEARCH
+          </button>
+
+          <div id="matchmaking-status" class="matchmaking hidden">
+            <div class="pulse-ring"></div>
+            <p id="matchmaking-text">Scanning for opponents...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel: Open rooms -->
+      <div class="panel rooms-panel">
+        <div class="panel-stripe warm"></div>
+        <div class="panel-body">
+          <div class="panel-header">
+            <h3>OPEN TRACKS</h3>
+            <button class="btn-sm" onclick="App.refreshRooms()">↻ REFRESH</button>
+          </div>
+          <div id="room-list" class="room-list">
+            <p class="empty-state">No open tracks. Start a match!</p>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ═══════════════════════════════════════════ -->
-  <!-- SCREEN: RACE                                -->
-  <!-- ═══════════════════════════════════════════ -->
+  <!-- ▓▓▓ SCREEN: RACE ▓▓▓ -->
   <section id="screen-race" class="screen">
     <div class="race-container">
       <!-- Countdown overlay -->
@@ -121,15 +160,21 @@
         <span id="race-countdown-number" class="countdown-number">3</span>
       </div>
 
-      <!-- Race header -->
-      <div class="race-header">
-        <div class="race-status">
-          <span id="race-state-badge" class="badge badge-waiting">WAITING</span>
-          <span id="race-timer" class="race-timer">0:00</span>
+      <!-- Race HUD -->
+      <div class="race-hud">
+        <div class="hud-left">
+          <span id="race-state-badge" class="hud-badge waiting">WAITING</span>
+          <span id="race-timer" class="hud-timer">0:00</span>
         </div>
-        <div class="race-meta">
-          <span id="race-wpm" class="stat-pill">0 WPM</span>
-          <span id="race-accuracy" class="stat-pill">100% ACC</span>
+        <div class="hud-right">
+          <div class="hud-stat">
+            <span class="hud-stat-val" id="race-wpm">0</span>
+            <span class="hud-stat-label">WPM</span>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-stat-val" id="race-accuracy">100</span>
+            <span class="hud-stat-label">ACC%</span>
+          </div>
         </div>
       </div>
 
@@ -144,12 +189,13 @@
       </div>
 
       <!-- Typing input -->
-      <div class="race-input-area">
+      <div class="race-input-wrap">
+        <div class="input-caret">▸</div>
         <input
           type="text"
           id="race-input"
           class="race-input"
-          placeholder="Type the word here..."
+          placeholder="type here..."
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"
@@ -160,38 +206,41 @@
     </div>
   </section>
 
-  <!-- ═══════════════════════════════════════════ -->
-  <!-- SCREEN: RESULTS                             -->
-  <!-- ═══════════════════════════════════════════ -->
+  <!-- ▓▓▓ SCREEN: RESULTS ▓▓▓ -->
   <section id="screen-results" class="screen">
     <div class="results-container">
-      <h2 class="results-title" id="results-title">🏁 Race Finished!</h2>
+      <div class="results-header">
+        <div class="checkered-bar"></div>
+        <h2 class="results-title" id="results-title">RACE COMPLETE</h2>
+        <div class="checkered-bar"></div>
+      </div>
+
       <div id="results-list" class="results-list">
         <!-- Dynamically populated -->
       </div>
+
       <div class="results-actions">
-        <button class="btn btn-primary btn-large" onclick="App.findMatch()">Race Again</button>
-        <button class="btn btn-outline" onclick="App.showScreen('lobby')">Back to Lobby</button>
+        <button class="btn-race" onclick="App.findMatch()">RACE AGAIN ⚡</button>
+        <button class="btn-outline" onclick="App.showScreen('lobby')">← BACK TO PIT</button>
       </div>
     </div>
   </section>
 
-  <!-- ═══════════════════════════════════════════ -->
-  <!-- SCREEN: LEADERBOARD                         -->
-  <!-- ═══════════════════════════════════════════ -->
+  <!-- ▓▓▓ SCREEN: LEADERBOARD ▓▓▓ -->
   <section id="screen-leaderboard" class="screen">
     <div class="leaderboard-container">
-      <h2>🏆 Global Leaderboard</h2>
-      <div id="leaderboard-list" class="leaderboard-list">
-        <p class="empty-state">No scores yet. Be the first!</p>
+      <div class="lb-header">
+        <span class="lb-icon">★</span>
+        <h2>FASTEST RACERS</h2>
       </div>
-      <button class="btn btn-outline" onclick="App.showScreen('lobby')">← Back to Lobby</button>
+      <div id="leaderboard-list" class="leaderboard-list">
+        <p class="empty-state">No records yet. Be the first!</p>
+      </div>
+      <button class="btn-outline" onclick="App.showScreen('lobby')">← BACK TO PIT</button>
     </div>
   </section>
 
-  <!-- ═══════════════════════════════════════════ -->
-  <!-- TOAST NOTIFICATIONS                         -->
-  <!-- ═══════════════════════════════════════════ -->
+  <!-- ▓▓▓ TOAST NOTIFICATIONS ▓▓▓ -->
   <div id="toast-container" class="toast-container"></div>
 
   <!-- Scripts -->

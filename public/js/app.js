@@ -393,7 +393,7 @@ const App = (() => {
           </div>
         </div>
         <div>
-          <span style="font-size:0.85rem; color:var(--text-secondary)">
+          <span style="font-size:0.8rem; color:var(--text2)">
             ${room.playerCount}/${room.maxPlayers} players
           </span>
         </div>
@@ -522,7 +522,7 @@ const App = (() => {
 
   function updateRaceBadge(state, extra) {
     const badge = document.getElementById('race-state-badge');
-    badge.className = `badge badge-${state.toLowerCase()}`;
+    badge.className = `hud-badge ${state.toLowerCase()}`;
     badge.textContent = extra || state;
   }
 
@@ -535,8 +535,8 @@ const App = (() => {
   }
 
   function updateLocalStats() {
-    document.getElementById('race-wpm').textContent = `${localWpm} WPM`;
-    document.getElementById('race-accuracy').textContent = `${localAccuracy}% ACC`;
+    document.getElementById('race-wpm').textContent = localWpm;
+    document.getElementById('race-accuracy').textContent = localAccuracy;
   }
 
   // ═══════════════════════════════════════════════════════
