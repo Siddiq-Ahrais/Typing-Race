@@ -20,7 +20,7 @@
 
   <!-- ▓▓▓ TOP BAR ▓▓▓ -->
   <header id="app-header">
-    <div class="header-left">
+    <div class="header-left" onclick="App.goHome()" style="cursor:pointer">
       <div class="logo-mark">
         <span class="logo-letter">T</span>
         <span class="logo-letter">Y</span>
@@ -31,7 +31,7 @@
       <span class="logo-sub">keyboard racing</span>
     </div>
     <div class="header-right">
-      <span id="header-user" class="header-user hidden"></span>
+      <button id="header-user" class="nav-link user-link hidden" onclick="App.goHome()"></button>
       <button id="btn-leaderboard" class="nav-link" onclick="App.showScreen('leaderboard')">
         <span class="nav-link-icon">★</span> RANKS
       </button>
@@ -146,6 +146,35 @@
           </div>
           <div id="room-list" class="room-list">
             <p class="empty-state">No open tracks. Start a match!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel: Private Room -->
+      <div class="panel private-panel">
+        <div class="panel-stripe hot"></div>
+        <div class="panel-body">
+          <div class="panel-header">
+            <h3>PRIVATE ROOM</h3>
+          </div>
+          <div class="private-room-actions">
+            <button id="btn-create-room" class="btn-outline" onclick="App.createPrivateRoom()">
+              + CREATE ROOM
+            </button>
+            <div class="join-room-row">
+              <input type="text" id="join-room-code" class="code-input" placeholder="ENTER CODE" maxlength="5" />
+              <button class="btn-outline" onclick="App.joinPrivateRoom()">JOIN</button>
+            </div>
+          </div>
+          <!-- Shows after room is created -->
+          <div id="private-room-info" class="private-room-info hidden">
+            <div class="room-code-display">
+              <span class="code-label">ROOM CODE</span>
+              <span id="private-room-code" class="code-value">-----</span>
+            </div>
+            <div id="private-room-players" class="private-room-players"></div>
+            <button id="btn-start-private" class="btn-race" onclick="App.startPrivateRoom()">START RACE ▶</button>
+            <button class="btn-outline danger-text" onclick="App.leavePrivateRoom()">LEAVE ROOM</button>
           </div>
         </div>
       </div>

@@ -50,7 +50,12 @@ function setupSocketHandlers(io, roomManager, matchmakingQueue) {
     // ── Matchmaking ────────────────────────────────────
 
     socket.on('matchmaking:join', () => {
-      const result = matchmakingQueue.enqueue(socket, userId, username);
+      // Get player level for level-based matchmaking
+      const store = require('../store/MemoryStore');
+      const dbUser = store.getUserById(userId);
+      const level = dbUser?.level || 1;
+
+      const result = matchmakingQueue.enqueue(socket, userId, username, level);
       if (!result.ok) {
         socket.emit('matchmaking:error', { error: result.error });
       }
@@ -78,6 +83,37 @@ function setupSocketHandlers(io, roomManager, matchmakingQueue) {
     socket.on('room:leave', () => {
       roomManager.leaveRoom(socket);
       socket.emit('room:left', {});
+    });
+
+    // ── Private room actions ──────────────────────────
+
+    socket.on('room:createPrivate', async () => {
+      const result = await roomManager.createPrivateRoom(socket, userId, username);
+      socket.emit('room:privateCreated', {
+        roomId: result.roomId,
+        code: result.code,
+        raceSnapshot: result.raceSnapshot,
+      });
+    });
+
+    socket.on('room:joinByCode', ({ code }) => {
+      const result = roomManager.joinByCode(code, socket, userId, username);
+      if (!result.ok) {
+        socket.emit('room:error', { error: result.error });
+      } else {
+        socket.emit('room:privateJoined', {
+          roomId: result.roomId,
+          code: result.code,
+          raceSnapshot: result.raceSnapshot,
+        });
+      }
+    });
+
+    socket.on('room:forceStart', () => {
+      const result = roomManager.forceStartRoom(socket);
+      if (!result.ok) {
+        socket.emit('room:error', { error: result.error });
+      }
     });
 
     // ── Race actions ───────────────────────────────────

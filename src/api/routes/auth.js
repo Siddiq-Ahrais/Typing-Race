@@ -42,6 +42,7 @@ async function authRoutes(fastify) {
       level: 1,
       gamesPlayed: 0,
       gamesWon: 0,
+      bestWpm: 0,
     });
 
     const token = fastify.jwt.sign({
@@ -119,6 +120,7 @@ async function authRoutes(fastify) {
       level: user.level,
       gamesPlayed: user.gamesPlayed,
       gamesWon: user.gamesWon,
+      bestWpm: user.bestWpm || 0,
     };
   });
 }

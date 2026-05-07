@@ -49,14 +49,15 @@ class MatchmakingQueue {
 
   /**
    * Add a player to the matchmaking queue.
+   * @param {number} level - Player's level (affects match size)
    */
-  enqueue(socket, userId, username) {
+  enqueue(socket, userId, username, level = 1) {
     // Don't double-enqueue
     if (this.queue.some((e) => e.userId === userId)) {
       return { ok: false, error: 'Already in queue' };
     }
 
-    const entry = { socket, userId, username, enqueuedAt: Date.now(), botTimer: null };
+    const entry = { socket, userId, username, level, enqueuedAt: Date.now(), botTimer: null };
 
     // Set a timer: if no match found within botSpawnDelay, spawn a bot
     entry.botTimer = setTimeout(() => {
@@ -161,22 +162,34 @@ class MatchmakingQueue {
       raceSnapshot: result.raceSnapshot,
     });
 
-    // Create and join the bot
-    const bot = new BotPlayer(this.roomManager, room.id);
-    bot.join();
-    this.activeBots.set(room.id, bot);
+    // Determine bot count based on level
+    // Level 3+ = 4 bots (5 total), below = 1 bot (2 total)
+    const botCount = (entry.level || 1) >= 3 ? 4 : 1;
 
-    // Listen for race events to control the bot
+    // Create and join bots
+    const bots = [];
+    for (let i = 0; i < botCount; i++) {
+      const bot = new BotPlayer(this.roomManager, room.id);
+      bot.join();
+      bots.push(bot);
+    }
+    this.activeBots.set(room.id, bots);
+
+    // Listen for race events to control the bots
     room.race.on('raceStarted', () => {
-      bot.startTyping();
+      for (const bot of bots) {
+        bot.startTyping();
+      }
     });
 
     room.race.on('raceFinished', () => {
-      bot.destroy();
+      for (const bot of bots) {
+        bot.destroy();
+      }
       this.activeBots.delete(room.id);
     });
 
-    // Trigger the lobby countdown since we now have 2 players
+    // Trigger the lobby countdown since we have enough players
     if (
       room.race.players.size >= config.game.minPlayers &&
       room.race.state === 'WAITING' &&

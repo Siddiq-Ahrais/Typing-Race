@@ -22,7 +22,7 @@ class RoomManager {
     /**
      * roomId -> {
      *   id, race, sockets: Map<socketId, { userId, username }>,
-     *   createdAt, lobbyTimer
+     *   createdAt, lobbyTimer, isPrivate, code, hostUserId
      * }
      */
     this.rooms = new Map();
@@ -31,6 +31,11 @@ class RoomManager {
      * socketId -> roomId   (reverse lookup)
      */
     this.socketRoom = new Map();
+
+    /**
+     * code -> roomId  (private room code lookup)
+     */
+    this.codeLookup = new Map();
   }
 
   // ── Room lifecycle ─────────────────────────────────────
@@ -79,12 +84,110 @@ class RoomManager {
     clearTimeout(room.lobbyTimer);
     room.race.destroy();
 
+    // Clean up code lookup for private rooms
+    if (room.code) {
+      this.codeLookup.delete(room.code);
+    }
+
     // Clean up socket mappings
     for (const socketId of room.sockets.keys()) {
       this.socketRoom.delete(socketId);
     }
 
     this.rooms.delete(roomId);
+  }
+
+  // ── Private rooms ─────────────────────────────────────
+
+  /**
+   * Generate a random 5-character uppercase code.
+   */
+  _generateCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I/O/0/1 to avoid confusion
+    let code = '';
+    for (let i = 0; i < 5; i++) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return code;
+  }
+
+  /**
+   * Create a private room with a 5-char code.
+   * @returns {{ roomId, code }}
+   */
+  async createPrivateRoom(socket, userId, username) {
+    const room = await this.createRoom();
+
+    // Generate unique code
+    let code = this._generateCode();
+    while (this.codeLookup.has(code)) {
+      code = this._generateCode();
+    }
+
+    room.isPrivate = true;
+    room.code = code;
+    room.hostUserId = userId;
+    this.codeLookup.set(code, room.id);
+
+    // Join the host
+    const result = this.joinRoom(room.id, socket, userId, username);
+
+    return { roomId: room.id, code, raceSnapshot: result.raceSnapshot };
+  }
+
+  /**
+   * Join a private room by its 5-char code.
+   */
+  joinByCode(code, socket, userId, username) {
+    const upperCode = code.toUpperCase().trim();
+    const roomId = this.codeLookup.get(upperCode);
+
+    if (!roomId) {
+      return { ok: false, error: 'Invalid room code' };
+    }
+
+    const room = this.rooms.get(roomId);
+    if (!room) {
+      this.codeLookup.delete(upperCode);
+      return { ok: false, error: 'Room no longer exists' };
+    }
+
+    if (room.race.state !== 'WAITING') {
+      return { ok: false, error: 'Race already started' };
+    }
+
+    const result = this.joinRoom(roomId, socket, userId, username);
+    if (!result.ok) return result;
+
+    return { ok: true, roomId, code: upperCode, raceSnapshot: result.raceSnapshot };
+  }
+
+  /**
+   * Force-start a private room (host only).
+   */
+  forceStartRoom(socket) {
+    const roomId = this.socketRoom.get(socket.id);
+    if (!roomId) return { ok: false, error: 'Not in a room' };
+
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'Room not found' };
+
+    const playerInfo = room.sockets.get(socket.id);
+    if (!playerInfo || playerInfo.userId !== room.hostUserId) {
+      return { ok: false, error: 'Only the host can start' };
+    }
+
+    if (room.race.state !== 'WAITING') {
+      return { ok: false, error: 'Race already started' };
+    }
+
+    if (room.race.players.size < 2) {
+      return { ok: false, error: 'Need at least 2 players' };
+    }
+
+    // Start the countdown directly
+    room.race.startCountdown();
+    return { ok: true };
   }
 
   // ── Player join / leave ────────────────────────────────

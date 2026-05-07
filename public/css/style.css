@@ -55,6 +55,9 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
 .header-user{font-family:var(--mono);font-size:.75rem;color:var(--neon);padding:3px 10px;border:1px solid var(--neon-dim);background:var(--neon-dim)}
 .nav-link{font-family:var(--font);font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--text2);background:none;border:1px solid var(--border);padding:5px 12px;cursor:pointer;transition:all .2s var(--ease);display:inline-flex;align-items:center;gap:4px}
 .nav-link:hover{color:var(--neon);border-color:var(--neon-dim);background:var(--neon-dim)}
+.nav-link.active{color:var(--neon);border-color:var(--neon);background:var(--neon-dim);box-shadow:0 0 8px var(--neon-glow)}
+.nav-link.user-link{color:var(--cyan);border-color:var(--cyan-dim)}
+.nav-link.user-link:hover,.nav-link.user-link.active{color:var(--cyan);border-color:var(--cyan);background:rgba(0,229,255,.08);box-shadow:0 0 8px rgba(0,229,255,.15)}
 .nav-link.danger:hover{color:var(--hot);border-color:var(--hot-dim)}
 .nav-link-icon{font-size:.8rem;color:var(--warm)}
 
@@ -111,7 +114,8 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
 .error-text{color:var(--red);font-size:.78rem;text-align:center;margin-top:8px;padding:8px;background:var(--red-dim);border:1px solid rgba(255,61,90,.2)}
 
 /* ── Lobby Screen ── */
-.lobby-grid{max-width:800px;margin:0 auto;padding:28px 20px;display:grid;gap:16px;grid-template-columns:1fr 1fr}
+.lobby-grid{max-width:900px;margin:0 auto;padding:28px 20px;display:grid;gap:16px;grid-template-columns:1fr 1fr 1fr}
+.player-panel{grid-column:1 / -1}
 .panel{border:1px solid var(--border);background:var(--bg2);overflow:hidden}
 .panel-stripe{height:3px;background:var(--cyan)}
 .panel-stripe.accent{background:var(--neon)}
@@ -145,6 +149,24 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:1
 .room-id{font-family:var(--mono);font-size:.7rem;color:var(--text3)}
 .room-meta{display:flex;gap:6px}
 .empty-state{color:var(--text3);font-size:.8rem;text-align:center;padding:20px;font-style:italic}
+
+/* ── Private Room ── */
+.private-panel{}
+.panel-stripe.hot{background:var(--hot)}
+.private-room-actions{display:flex;flex-direction:column;gap:10px}
+.join-room-row{display:flex;gap:8px}
+.code-input{font-family:var(--mono);font-size:.85rem;font-weight:700;padding:8px 12px;background:var(--bg);color:var(--neon);border:1px solid var(--border);outline:none;text-transform:uppercase;letter-spacing:.25em;width:120px;text-align:center;transition:border-color .2s var(--ease)}
+.code-input:focus{border-color:var(--hot);box-shadow:0 0 0 2px rgba(255,61,90,.15)}
+.code-input::placeholder{color:var(--text3);letter-spacing:.1em;text-transform:uppercase;font-size:.7rem}
+.private-room-info{display:flex;flex-direction:column;gap:12px}
+.room-code-display{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--bg);border:1px solid var(--hot-dim)}
+.code-label{font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.15em;color:var(--text3)}
+.code-value{font-family:var(--mono);font-size:1.4rem;font-weight:700;color:var(--hot);letter-spacing:.3em}
+.private-room-players{display:flex;flex-direction:column;gap:4px}
+.private-room-player{font-family:var(--mono);font-size:.75rem;padding:6px 10px;background:var(--bg);border:1px solid var(--border);color:var(--text2)}
+.private-room-player.host{border-color:var(--hot-dim);color:var(--hot)}
+.danger-text{color:var(--hot)!important}
+.danger-text:hover{border-color:var(--hot)!important;background:var(--red-dim)!important}
 
 /* ── Badges ── */
 .badge,.hud-badge{display:inline-block;padding:2px 8px;font-family:var(--font);font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.1em}

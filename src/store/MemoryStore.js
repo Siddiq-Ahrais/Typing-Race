@@ -153,6 +153,36 @@ class MemoryStore {
       .sort((a, b) => b.timestamp - a.timestamp);
   }
 
+  /**
+   * Update a user's stats after a race.
+   * @param {string} userId
+   * @param {Object} raceResult  – { position, wpm, accuracy }
+   */
+  updateUserStats(userId, raceResult) {
+    const user = this.users.get(userId);
+    if (!user) return null;
+
+    user.gamesPlayed = (user.gamesPlayed || 0) + 1;
+
+    if (raceResult.position === 1) {
+      user.gamesWon = (user.gamesWon || 0) + 1;
+    }
+
+    // Track best WPM
+    if (raceResult.wpm > (user.bestWpm || 0)) {
+      user.bestWpm = raceResult.wpm;
+    }
+
+    // XP: 10 base + half of WPM + 20 bonus for winning
+    const xpGain = 10 + Math.round(raceResult.wpm / 2) + (raceResult.position === 1 ? 20 : 0);
+    user.xp = (user.xp || 0) + xpGain;
+
+    // Level up every 100 XP
+    user.level = Math.floor(user.xp / 100) + 1;
+
+    return { xpGain, user };
+  }
+
   // ── Seed data ──────────────────────────────────────────
 
   _seedSentences() {
@@ -181,7 +211,52 @@ class MemoryStore {
       difficulty: text.split(' ').length <= 10 ? 'easy' : text.split(' ').length <= 12 ? 'medium' : 'hard',
     }));
   }
+
+  // ── Guest cleanup ──────────────────────────────────────
+
+  /**
+   * Start a periodic cleanup of guest accounts (every 1 hour).
+   * Removes guest users, their scores, and leaderboard entries.
+   */
+  startGuestCleanup() {
+    const ONE_HOUR = 60 * 60 * 1000;
+
+    this._guestCleanupInterval = setInterval(() => {
+      this._purgeGuests();
+    }, ONE_HOUR);
+
+    console.log('🧹 Guest cleanup scheduled (every 1 hour)');
+  }
+
+  _purgeGuests() {
+    let removed = 0;
+
+    for (const [id, user] of this.users.entries()) {
+      // Guest users have IDs starting with "guest_"
+      if (id.startsWith('guest_')) {
+        this.users.delete(id);
+
+        // Remove their scores
+        for (const [scoreId, score] of this.scores.entries()) {
+          if (score.userId === id) {
+            this.scores.delete(scoreId);
+          }
+        }
+
+        // Remove from leaderboard
+        this.leaderboard.delete(id);
+
+        removed++;
+      }
+    }
+
+    if (removed > 0) {
+      console.log(`🧹 Purged ${removed} guest account(s)`);
+    }
+  }
 }
 
 // Singleton
-module.exports = new MemoryStore();
+const store = new MemoryStore();
+store.startGuestCleanup();
+module.exports = store;

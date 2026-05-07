@@ -231,6 +231,14 @@ class RaceStateMachine {
         timestamp: player.finishTime,
       });
 
+      // Update user stats (gamesPlayed, gamesWon, xp, level)
+      // Silently skips bots since they don't exist in the user store
+      store.updateUserStats(player.userId, {
+        position: player.position,
+        wpm: player.wpm,
+        accuracy: player.accuracy,
+      });
+
       // Check if all players finished
       const allFinished = [...this.players.values()].every((p) => p.finished);
       if (allFinished) {

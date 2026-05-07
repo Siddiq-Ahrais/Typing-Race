@@ -59,6 +59,9 @@ const App = (() => {
     }
     currentScreen = name;
 
+    // Update header nav active states
+    updateNavActive(name);
+
     // Screen-specific setup
     if (name === 'lobby') {
       refreshRooms();
@@ -66,6 +69,21 @@ const App = (() => {
     } else if (name === 'leaderboard') {
       loadLeaderboard();
     }
+  }
+
+  function goHome() {
+    if (user) {
+      showScreen('lobby');
+    } else {
+      showScreen('auth');
+    }
+  }
+
+  function updateNavActive(screen) {
+    const userBtn = document.getElementById('header-user');
+    const rankBtn = document.getElementById('btn-leaderboard');
+    if (userBtn) userBtn.classList.toggle('active', screen === 'lobby');
+    if (rankBtn) rankBtn.classList.toggle('active', screen === 'leaderboard');
   }
 
   // ═══════════════════════════════════════════════════════
@@ -164,7 +182,7 @@ const App = (() => {
     const logoutBtn = document.getElementById('btn-logout');
 
     if (user) {
-      el.textContent = `👤 ${user.username}`;
+      el.textContent = `▸ ${user.username}`;
       el.classList.remove('hidden');
       logoutBtn.classList.remove('hidden');
     } else {
@@ -266,10 +284,36 @@ const App = (() => {
     // ── Player join/leave
     socket.on('player:joined', (data) => {
       toast(`${data.username} joined (${data.playerCount} players)`, 'info');
+      // Update private room player list if in one
+      if (privateRoomId) {
+        refreshPrivateRoomPlayers();
+      }
     });
 
     socket.on('player:left', (data) => {
       toast(`A player left (${data.playerCount} remaining)`, 'info');
+      if (privateRoomId) {
+        refreshPrivateRoomPlayers();
+      }
+    });
+
+    // ── Private room events
+    socket.on('room:privateCreated', (data) => {
+      privateRoomId = data.roomId;
+      privateRoomCode = data.code;
+      showPrivateRoomUI(true, data.code, data.raceSnapshot?.players);
+      toast(`Room created! Code: ${data.code}`, 'info');
+    });
+
+    socket.on('room:privateJoined', (data) => {
+      privateRoomId = data.roomId;
+      privateRoomCode = data.code;
+      showPrivateRoomUI(true, data.code, data.raceSnapshot?.players);
+      toast(`Joined room ${data.code}!`, 'info');
+    });
+
+    socket.on('room:error', (data) => {
+      toast(data.error, 'error');
     });
 
     // ── Race countdown (3-2-1-GO)
@@ -322,6 +366,7 @@ const App = (() => {
     if (!user) return;
     document.getElementById('lobby-username').textContent = user.username;
 
+    const bestWpm = user.bestWpm || 0;
     const statsEl = document.getElementById('player-stats');
     statsEl.innerHTML = `
       <div class="stat-card">
@@ -331,6 +376,10 @@ const App = (() => {
       <div class="stat-card">
         <span class="stat-value">${user.xp || 0}</span>
         <span class="stat-label">XP</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value">${bestWpm}</span>
+        <span class="stat-label">Best WPM</span>
       </div>
       <div class="stat-card">
         <span class="stat-value">${user.gamesPlayed || 0}</span>
@@ -347,8 +396,11 @@ const App = (() => {
     if (!socket || !socket.connected) {
       connectSocket();
     }
+    // Always go to lobby so the matchmaking UI is visible
+    showScreen('lobby');
     socket.emit('matchmaking:join');
-    showMatchmakingStatus('Searching for opponents...');
+    showMatchmakingStatus('Scanning for opponents...');
+    toast('Searching for a match...', 'info');
   }
 
   function cancelMatch() {
@@ -407,10 +459,87 @@ const App = (() => {
   }
 
   // ═══════════════════════════════════════════════════════
+  // Private Rooms
+  // ═══════════════════════════════════════════════════════
+
+  let privateRoomId = null;
+  let privateRoomCode = null;
+
+  function createPrivateRoom() {
+    if (!socket || !socket.connected) connectSocket();
+    socket.emit('room:createPrivate');
+    toast('Creating private room...', 'info');
+  }
+
+  function joinPrivateRoom() {
+    const codeInput = document.getElementById('join-room-code');
+    const code = codeInput.value.trim().toUpperCase();
+    if (code.length !== 5) {
+      toast('Enter a 5-character room code', 'error');
+      return;
+    }
+    if (!socket || !socket.connected) connectSocket();
+    socket.emit('room:joinByCode', { code });
+  }
+
+  function startPrivateRoom() {
+    if (!socket || !socket.connected) return;
+    socket.emit('room:forceStart');
+  }
+
+  function leavePrivateRoom() {
+    if (!socket || !socket.connected) return;
+    socket.emit('room:leave');
+    privateRoomId = null;
+    privateRoomCode = null;
+    showPrivateRoomUI(false);
+    toast('Left the room', 'info');
+  }
+
+  function showPrivateRoomUI(show, code, players) {
+    const actions = document.querySelector('.private-room-actions');
+    const info = document.getElementById('private-room-info');
+
+    if (show) {
+      actions.classList.add('hidden');
+      info.classList.remove('hidden');
+      document.getElementById('private-room-code').textContent = code || '-----';
+      updatePrivateRoomPlayers(players || []);
+    } else {
+      actions.classList.remove('hidden');
+      info.classList.add('hidden');
+    }
+  }
+
+  function updatePrivateRoomPlayers(players) {
+    const el = document.getElementById('private-room-players');
+    if (!players || players.length === 0) {
+      el.innerHTML = '<p class="empty-state" style="padding:8px">Waiting for players...</p>';
+      return;
+    }
+    el.innerHTML = players.map((p) =>
+      `<div class="private-room-player ${p.userId === user?.id ? 'host' : ''}">${p.username}</div>`
+    ).join('');
+  }
+
+  function refreshPrivateRoomPlayers() {
+    // Request fresh room list and find our room
+    if (!socket || !privateRoomId) return;
+    socket.emit('rooms:list');
+    // The player list gets updated via the player:joined/left events
+    // We can also request a snapshot
+  }
+
+  // ═══════════════════════════════════════════════════════
   // Race — Setup & Lifecycle
   // ═══════════════════════════════════════════════════════
 
   function enterRace(roomId, snapshot) {
+    // Reset private room state when entering a race
+    privateRoomId = null;
+    privateRoomCode = null;
+    showPrivateRoomUI(false);
+
     raceState = snapshot;
     raceWords = snapshot.sentence.text.split(' ');
     currentWordIndex = 0;
@@ -455,10 +584,42 @@ const App = (() => {
 
     updateRaceBadge('FINISHED');
 
+    // Refresh user stats from server (registered users)
+    // or update locally (guests)
+    refreshUserStats(data);
+
     // Show results after a brief delay
     setTimeout(() => {
       showResults(data);
     }, 1000);
+  }
+
+  function refreshUserStats(raceData) {
+    if (token && !user?.isGuest) {
+      // Registered user: fetch latest stats from server
+      loadUserStats();
+    } else if (user?.isGuest) {
+      // Guest: update stats locally
+      const userId = user.id || socket?.id;
+      const myResult = raceData?.results?.find((r) =>
+        r.userId === userId ||
+        (r.username?.startsWith('Guest_') && r.userId?.includes(socket?.id))
+      );
+
+      user.gamesPlayed = (user.gamesPlayed || 0) + 1;
+      if (myResult && myResult.position === 1 && !myResult.didNotFinish) {
+        user.gamesWon = (user.gamesWon || 0) + 1;
+      }
+      const wpm = myResult?.wpm || 0;
+      if (wpm > (user.bestWpm || 0)) {
+        user.bestWpm = wpm;
+      }
+      user.xp = (user.xp || 0) + 10 + Math.round(wpm / 2) + (myResult?.position === 1 ? 20 : 0);
+      user.level = Math.floor(user.xp / 100) + 1;
+
+      localStorage.setItem('typing_race_user', JSON.stringify(user));
+      updateLobbyUI();
+    }
   }
 
   function resetRaceState() {
@@ -752,6 +913,7 @@ const App = (() => {
 
   return {
     showScreen,
+    goHome,
     switchAuthTab,
     handleLogin,
     handleRegister,
@@ -761,5 +923,9 @@ const App = (() => {
     cancelMatch,
     refreshRooms,
     joinRoom,
+    createPrivateRoom,
+    joinPrivateRoom,
+    startPrivateRoom,
+    leavePrivateRoom,
   };
 })();
