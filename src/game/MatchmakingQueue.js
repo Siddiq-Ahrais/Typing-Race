@@ -1,9 +1,14 @@
 /**
  * Matchmaking Queue
  *
- * A FIFO queue that pairs waiting players into rooms.
- * If no real opponent is found within `botSpawnDelay` seconds,
- * a bot player is spawned so the player never waits forever.
+ * For public matchmaking, players always race against bots.
+ * Bot count scales with player level:
+ *   - Level 1-2: 1 bot  (2 total)
+ *   - Level 3-4: 2 bots (3 total)
+ *   - Level 5+:  4 bots (5 total)
+ *
+ * Private rooms are handled separately by RoomManager and allow
+ * real player-vs-player matches.
  */
 const config = require('../config');
 const BotPlayer = require('./BotPlayer');
@@ -31,8 +36,8 @@ class MatchmakingQueue {
    * Start the matchmaking loop.
    */
   start() {
-    // Try to match every second
-    this._matchInterval = setInterval(() => this._tryMatch(), 1000);
+    // Periodic cleanup of disconnected sockets
+    this._matchInterval = setInterval(() => this._cleanupQueue(), 5000);
   }
 
   stop() {
@@ -49,7 +54,8 @@ class MatchmakingQueue {
 
   /**
    * Add a player to the matchmaking queue.
-   * @param {number} level - Player's level (affects match size)
+   * Public matchmaking always spawns bots after a short delay.
+   * @param {number} level - Player's level (affects bot count)
    */
   enqueue(socket, userId, username, level = 1) {
     // Don't double-enqueue
@@ -59,22 +65,17 @@ class MatchmakingQueue {
 
     const entry = { socket, userId, username, level, enqueuedAt: Date.now(), botTimer: null };
 
-    // Set a timer: if no match found within botSpawnDelay, spawn a bot
-    entry.botTimer = setTimeout(() => {
-      this._spawnBotForPlayer(entry);
-    }, config.game.botSpawnDelay * 1000);
-
-    this.queue.push(entry);
-
     socket.emit('matchmaking:queued', {
-      position: this.queue.length,
-      estimatedWait: this.queue.length < config.game.minPlayers
-        ? `Waiting for ${config.game.minPlayers - this.queue.length} more player(s)`
-        : 'Matching soon...',
+      position: 1,
+      estimatedWait: 'Finding opponents...',
     });
 
-    // Try immediately in case we have enough
-    this._tryMatch();
+    // Always spawn bots for public matchmaking (short delay for UX feel)
+    entry.botTimer = setTimeout(() => {
+      this._spawnBotForPlayer(entry);
+    }, 2000); // 2 second delay to feel like it's searching
+
+    this.queue.push(entry);
 
     return { ok: true };
   }
@@ -91,10 +92,10 @@ class MatchmakingQueue {
   }
 
   /**
-   * Attempt to form a match between real players.
+   * Cleanup disconnected sockets from the queue.
+   * (Real player matching removed — public games always use bots)
    */
-  async _tryMatch() {
-    // Remove disconnected sockets and clear their bot timers
+  _cleanupQueue() {
     this.queue = this.queue.filter((e) => {
       if (!e.socket.connected) {
         if (e.botTimer) clearTimeout(e.botTimer);
@@ -102,41 +103,22 @@ class MatchmakingQueue {
       }
       return true;
     });
-
-    if (this.queue.length < config.game.minPlayers) return;
-
-    // Grab up to maxPlayers from the front of the queue
-    const batch = this.queue.splice(0, config.game.maxPlayers);
-
-    // Clear bot timers for matched players (they got a real match)
-    for (const entry of batch) {
-      if (entry.botTimer) clearTimeout(entry.botTimer);
-    }
-
-    // Find or create a room
-    let room = this.roomManager.findAvailableRoom();
-    if (!room) {
-      room = await this.roomManager.createRoom();
-    }
-
-    // Join all players
-    for (const entry of batch) {
-      const result = this.roomManager.joinRoom(
-        room.id,
-        entry.socket,
-        entry.userId,
-        entry.username
-      );
-
-      entry.socket.emit('matchmaking:matched', {
-        roomId: room.id,
-        raceSnapshot: result.raceSnapshot,
-      });
-    }
   }
 
   /**
-   * Spawn a bot opponent for a player who's been waiting too long.
+   * Determine bot count based on player level.
+   *   Level 1-2: 1 bot  (2 total players)
+   *   Level 3-4: 2 bots (3 total players)
+   *   Level 5+:  4 bots (5 total players)
+   */
+  _getBotCount(level) {
+    if (level >= 5) return 4;
+    if (level >= 3) return 2;
+    return 1;
+  }
+
+  /**
+   * Spawn bot opponents for a player in public matchmaking.
    */
   async _spawnBotForPlayer(entry) {
     // Check if player is still in queue
@@ -162,9 +144,8 @@ class MatchmakingQueue {
       raceSnapshot: result.raceSnapshot,
     });
 
-    // Determine bot count based on level
-    // Level 3+ = 4 bots (5 total), below = 1 bot (2 total)
-    const botCount = (entry.level || 1) >= 3 ? 4 : 1;
+    // Determine bot count based on player level
+    const botCount = this._getBotCount(entry.level || 1);
 
     // Create and join bots
     const bots = [];

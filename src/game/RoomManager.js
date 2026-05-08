@@ -53,17 +53,7 @@ class RoomManager {
     const race = new RaceStateMachine(roomId, sentence);
 
     // Wire race events to Socket.IO broadcasts
-    race.on('playerJoined', (data) => this._broadcast(roomId, 'player:joined', data));
-    race.on('playerLeft', (data) => this._broadcast(roomId, 'player:left', data));
-    race.on('countdown', (data) => this._broadcast(roomId, 'race:countdown', data));
-    race.on('raceStarted', (data) => this._broadcast(roomId, 'race:started', data));
-    race.on('progressUpdate', (data) => this._broadcast(roomId, 'race:progress', data));
-    race.on('playerFinished', (data) => this._broadcast(roomId, 'race:playerFinished', data));
-    race.on('raceFinished', (data) => {
-      this._broadcast(roomId, 'race:finished', data);
-      // Clean up room after a delay so clients can show results
-      setTimeout(() => this.destroyRoom(roomId), 10000);
-    });
+    this._wireRaceEvents(roomId, race);
 
     const room = {
       id: roomId,
@@ -89,9 +79,12 @@ class RoomManager {
       this.codeLookup.delete(room.code);
     }
 
-    // Clean up socket mappings
+    // Clean up socket mappings — only if they still point to THIS room
+    // (player may have already joined a new room via "Race Again")
     for (const socketId of room.sockets.keys()) {
-      this.socketRoom.delete(socketId);
+      if (this.socketRoom.get(socketId) === roomId) {
+        this.socketRoom.delete(socketId);
+      }
     }
 
     this.rooms.delete(roomId);
@@ -185,6 +178,12 @@ class RoomManager {
       return { ok: false, error: 'Need at least 2 players' };
     }
 
+    // Broadcast to all clients so they enter the race screen
+    this._broadcast(roomId, 'race:entering', {
+      roomId,
+      raceSnapshot: room.race.getProgressSnapshot(),
+    });
+
     // Start the countdown directly
     room.race.startCountdown();
     return { ok: true };
@@ -231,13 +230,16 @@ class RoomManager {
     if (!room) return;
 
     const playerInfo = room.sockets.get(socket.id);
-    if (playerInfo) {
-      room.race.removePlayer(playerInfo.userId);
-    }
 
+    // Remove socket from io room and mappings BEFORE removing from race,
+    // so the leaving player won't receive broadcasts triggered by their departure
     room.sockets.delete(socket.id);
     this.socketRoom.delete(socket.id);
     socket.leave(roomId);
+
+    if (playerInfo) {
+      room.race.removePlayer(playerInfo.userId);
+    }
 
     // If lobby is now below minPlayers and still waiting, cancel countdown
     if (
@@ -304,7 +306,94 @@ class RoomManager {
     return null;
   }
 
+  // ── Rematch (private rooms) ────────────────────────────
+
+  /**
+   * Request a rematch in a private room (host only).
+   */
+  async requestRematch(socket) {
+    const roomId = this.socketRoom.get(socket.id);
+    if (!roomId) return { ok: false, error: 'Not in a room' };
+
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, error: 'Room not found' };
+    if (!room.isPrivate) return { ok: false, error: 'Not a private room' };
+
+    const playerInfo = room.sockets.get(socket.id);
+    if (!playerInfo || playerInfo.userId !== room.hostUserId) {
+      return { ok: false, error: 'Only the host can request a rematch' };
+    }
+
+    if (room.race.state !== 'FINISHED') {
+      return { ok: false, error: 'Race is not finished yet' };
+    }
+
+    return await this._resetPrivateRoom(roomId);
+  }
+
+  /**
+   * Reset a private room for rematch with a new sentence.
+   */
+  async _resetPrivateRoom(roomId) {
+    const room = this.rooms.get(roomId);
+    if (!room || !room.isPrivate) return { ok: false, error: 'Not a private room' };
+
+    // Get a new sentence
+    let sentence;
+    try {
+      sentence = await store.getRandomSentenceAsync();
+    } catch (_) {
+      sentence = store.getRandomSentence();
+    }
+
+    // Destroy old race state
+    room.race.destroy();
+    clearTimeout(room.lobbyTimer);
+    room.lobbyTimer = null;
+
+    // Create new race with fresh sentence
+    const newRace = new RaceStateMachine(roomId, sentence);
+    this._wireRaceEvents(roomId, newRace);
+    room.race = newRace;
+
+    // Re-add all connected players to the new race
+    for (const [socketId, playerInfo] of room.sockets.entries()) {
+      newRace.addPlayer(playerInfo.userId, playerInfo.username);
+    }
+
+    // Broadcast rematch ready to all clients
+    this._broadcast(roomId, 'room:rematchReady', {
+      roomId,
+      code: room.code,
+      raceSnapshot: newRace.getProgressSnapshot(),
+    });
+
+    return { ok: true };
+  }
+
   // ── Private helpers ────────────────────────────────────
+
+  /**
+   * Wire race events to Socket.IO broadcasts.
+   * Extracted so it can be reused for rematches.
+   */
+  _wireRaceEvents(roomId, race) {
+    race.on('playerJoined', (data) => this._broadcast(roomId, 'player:joined', data));
+    race.on('playerLeft', (data) => this._broadcast(roomId, 'player:left', data));
+    race.on('countdown', (data) => this._broadcast(roomId, 'race:countdown', data));
+    race.on('raceStarted', (data) => this._broadcast(roomId, 'race:started', data));
+    race.on('progressUpdate', (data) => this._broadcast(roomId, 'race:progress', data));
+    race.on('playerFinished', (data) => this._broadcast(roomId, 'race:playerFinished', data));
+    race.on('raceFinished', (data) => {
+      this._broadcast(roomId, 'race:finished', data);
+      const room = this.rooms.get(roomId);
+      if (!room?.isPrivate) {
+        // Only auto-destroy public rooms
+        setTimeout(() => this.destroyRoom(roomId), 10000);
+      }
+      // Private rooms stay alive for rematch
+    });
+  }
 
   _startLobbyCountdown(room) {
     let remaining = config.game.lobbyCountdown;

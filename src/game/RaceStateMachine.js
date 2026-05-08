@@ -97,8 +97,9 @@ class RaceStateMachine {
     this.players.delete(userId);
     this._emit('playerLeft', { userId, playerCount: this.players.size });
 
-    // If all players left during a race, finish it
-    if (this.players.size === 0 && this.state !== RaceState.FINISHED) {
+    // If all players left during an active race, finish it.
+    // Don't fire raceFinished for rooms that never started racing.
+    if (this.players.size === 0 && this.state === RaceState.RACING) {
       this._finishRace('all_players_left');
     }
   }

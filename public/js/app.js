@@ -29,6 +29,7 @@ const App = (() => {
   let localAccuracy = 100;
   let localCorrect = 0;
   let localWrong = 0;
+  let isPrivateRace = false;
 
   // ═══════════════════════════════════════════════════════
   // Initialization
@@ -312,8 +313,19 @@ const App = (() => {
       toast(`Joined room ${data.code}!`, 'info');
     });
 
-    socket.on('room:error', (data) => {
-      toast(data.error, 'error');
+    // ── Rematch (private rooms)
+    socket.on('room:rematchReady', (data) => {
+      privateRoomId = data.roomId;
+      privateRoomCode = data.code;
+      showScreen('lobby');
+      updateLobbyUI();
+      showPrivateRoomUI(true, data.code, data.raceSnapshot?.players);
+      toast('Rematch ready! New words, same room.', 'success');
+    });
+
+    // ── Private room race start (transition all clients to race screen)
+    socket.on('race:entering', (data) => {
+      enterRace(data.roomId, data.raceSnapshot);
     });
 
     // ── Race countdown (3-2-1-GO)
@@ -473,18 +485,30 @@ const App = (() => {
 
   function joinPrivateRoom() {
     const codeInput = document.getElementById('join-room-code');
+    if (!codeInput) {
+      toast('Code input not found', 'error');
+      return;
+    }
     const code = codeInput.value.trim().toUpperCase();
-    if (code.length !== 5) {
+    if (!code || code.length !== 5) {
       toast('Enter a 5-character room code', 'error');
+      codeInput.focus();
       return;
     }
     if (!socket || !socket.connected) connectSocket();
     socket.emit('room:joinByCode', { code });
+    toast('Joining room...', 'info');
   }
 
   function startPrivateRoom() {
     if (!socket || !socket.connected) return;
     socket.emit('room:forceStart');
+  }
+
+  function requestRematch() {
+    if (!socket || !socket.connected) return;
+    socket.emit('room:requestRematch');
+    toast('Setting up rematch...', 'info');
   }
 
   function leavePrivateRoom() {
@@ -535,7 +559,10 @@ const App = (() => {
   // ═══════════════════════════════════════════════════════
 
   function enterRace(roomId, snapshot) {
-    // Reset private room state when entering a race
+    // Track if this is a private room race (before resetting)
+    isPrivateRace = !!privateRoomId;
+
+    // Reset private room UI state
     privateRoomId = null;
     privateRoomCode = null;
     showPrivateRoomUI(false);
@@ -841,6 +868,20 @@ const App = (() => {
       `;
     }).join('');
 
+    // Show different buttons for private room vs public matches
+    const actionsEl = document.querySelector('.results-actions');
+    if (isPrivateRace) {
+      actionsEl.innerHTML = `
+        <button class="btn-race" onclick="App.requestRematch()">REMATCH ⚡</button>
+        <button class="btn-outline" onclick="App.showScreen('lobby')">← BACK TO PIT</button>
+      `;
+    } else {
+      actionsEl.innerHTML = `
+        <button class="btn-race" onclick="App.findMatch()">RACE AGAIN ⚡</button>
+        <button class="btn-outline" onclick="App.showScreen('lobby')">← BACK TO PIT</button>
+      `;
+    }
+
     showScreen('results');
   }
 
@@ -927,5 +968,6 @@ const App = (() => {
     joinPrivateRoom,
     startPrivateRoom,
     leavePrivateRoom,
+    requestRematch,
   };
 })();

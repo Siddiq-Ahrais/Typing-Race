@@ -116,6 +116,13 @@ function setupSocketHandlers(io, roomManager, matchmakingQueue) {
       }
     });
 
+    socket.on('room:requestRematch', async () => {
+      const result = await roomManager.requestRematch(socket);
+      if (!result.ok) {
+        socket.emit('room:error', { error: result.error });
+      }
+    });
+
     // ── Race actions ───────────────────────────────────
 
     socket.on('race:submitWord', ({ word }) => {
