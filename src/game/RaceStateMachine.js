@@ -97,10 +97,20 @@ class RaceStateMachine {
     this.players.delete(userId);
     this._emit('playerLeft', { userId, playerCount: this.players.size });
 
-    // If all players left during an active race, finish it.
-    // Don't fire raceFinished for rooms that never started racing.
-    if (this.players.size === 0 && this.state === RaceState.RACING) {
-      this._finishRace('all_players_left');
+    // During an active race, handle post-removal logic
+    if (this.state === RaceState.RACING) {
+      // Broadcast progress so clients refresh track list (removes ghost tracks)
+      this._emit('progressUpdate', this.getProgressSnapshot());
+
+      if (this.players.size === 0) {
+        this._finishRace('all_players_left');
+      } else {
+        // Check if all REMAINING players have already finished
+        const allFinished = [...this.players.values()].every((p) => p.finished);
+        if (allFinished) {
+          this._finishRace('all_finished');
+        }
+      }
     }
   }
 
