@@ -210,7 +210,8 @@ class RoomManager {
     if (
       room.race.players.size >= config.game.minPlayers &&
       room.race.state === RaceState.WAITING &&
-      !room.lobbyTimer
+      !room.lobbyTimer &&
+      !room.isPrivate // Private rooms wait for host to click START RACE
     ) {
       this._startLobbyCountdown(room);
     }

@@ -285,16 +285,18 @@ const App = (() => {
     // ── Player join/leave
     socket.on('player:joined', (data) => {
       toast(`${data.username} joined (${data.playerCount} players)`, 'info');
-      // Update private room player list if in one
+      // Update private room player list directly
       if (privateRoomId) {
-        refreshPrivateRoomPlayers();
+        privateRoomPlayers.push({ userId: data.userId, username: data.username });
+        updatePrivateRoomPlayers(privateRoomPlayers);
       }
     });
 
     socket.on('player:left', (data) => {
       toast(`A player left (${data.playerCount} remaining)`, 'info');
       if (privateRoomId) {
-        refreshPrivateRoomPlayers();
+        privateRoomPlayers = privateRoomPlayers.filter(p => p.userId !== data.userId);
+        updatePrivateRoomPlayers(privateRoomPlayers);
       }
     });
 
@@ -476,6 +478,7 @@ const App = (() => {
 
   let privateRoomId = null;
   let privateRoomCode = null;
+  let privateRoomPlayers = [];
 
   function createPrivateRoom() {
     if (!socket || !socket.connected) connectSocket();
@@ -528,10 +531,12 @@ const App = (() => {
       actions.classList.add('hidden');
       info.classList.remove('hidden');
       document.getElementById('private-room-code').textContent = code || '-----';
-      updatePrivateRoomPlayers(players || []);
+      privateRoomPlayers = players || [];
+      updatePrivateRoomPlayers(privateRoomPlayers);
     } else {
       actions.classList.remove('hidden');
       info.classList.add('hidden');
+      privateRoomPlayers = [];
     }
   }
 
@@ -546,13 +551,7 @@ const App = (() => {
     ).join('');
   }
 
-  function refreshPrivateRoomPlayers() {
-    // Request fresh room list and find our room
-    if (!socket || !privateRoomId) return;
-    socket.emit('rooms:list');
-    // The player list gets updated via the player:joined/left events
-    // We can also request a snapshot
-  }
+  // Player list is now maintained locally via player:joined / player:left events
 
   // ═══════════════════════════════════════════════════════
   // Race — Setup & Lifecycle
